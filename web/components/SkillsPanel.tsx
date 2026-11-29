@@ -399,7 +399,7 @@ export function SkillsPanel({ embedded = false }: { embedded?: boolean }) {
             className="btn"
             href={api.skillExportUrl()}
             download
-            title="把全部技能打包成 zip（每个技能一个目录：SKILL.md + 附件 + 元数据）"
+            title="导出为 .skill 包（每个技能一个目录：SKILL.md + 附件 + 元数据；可直接再导入）"
           >
             <IconFileArchive size={14} />
             导出
@@ -1282,7 +1282,7 @@ function ImportDialog({
                   <input
                     id="skill-upload-input"
                     type="file"
-                    accept=".zip,.skills,.tar,.gz,.tgz,.md,.json"
+                    accept=".skill,.zip,.skills,.tar,.gz,.tgz,.md,.json"
                     className="hidden"
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                   />
@@ -1575,6 +1575,15 @@ function GroupedSkills({
               </button>
 
               <div className="flex shrink-0 items-center gap-1.5">
+                {/* 按组导出：这一组技能打成一个 .skill（和顶部「导出」同一个接口） */}
+                <a
+                  className="btn h-7 text-[length:var(--fs-sm)]"
+                  href={api.skillExportUrl(g.skills.map((x) => x.id))}
+                  download
+                  title={`把这一组 ${g.skills.length} 个技能导出为 .skill`}
+                >
+                  导出
+                </a>
                 {g.source_id && (
                   <>
                     <button className="btn h-7 text-[length:var(--fs-sm)]" disabled={busy === key} onClick={() => onCheck(g)} title="只探一次该仓库的远程 HEAD">

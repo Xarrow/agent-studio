@@ -45,6 +45,8 @@ async def test_导出单个技能含正文附件与元数据(client):
     assert r.headers["content-type"] == "application/zip"
     assert "attachment" in r.headers["content-disposition"]
     assert r.headers.get("x-skill-count") == "1"
+    # 导出文件名统一用 .skill（内容仍是 zip，导入端按内容识别）
+    assert ".skill" in r.headers["content-disposition"], r.headers["content-disposition"]
 
     zf = zipfile.ZipFile(io.BytesIO(r.content))
     names = zf.namelist()
@@ -91,7 +93,7 @@ async def test_重名技能在包内不互相覆盖(client):
 
 @pytest.mark.asyncio
 async def test_导出包能再导入(client):
-    """闭环：导出的 zip 原样上传回来，技能还在。"""
+    """闭环：导出的 .skill 原样上传回来，技能还在（导入端按内容判断，不看后缀）。"""
     sk = await _make_skill(client, "可往返技能", {"x/note.txt": "hello"})
     r = await client.get(f"/api/skills/export?ids={sk['id']}")
     zf_bytes = r.content
@@ -99,7 +101,7 @@ async def test_导出包能再导入(client):
     await client.delete(f"/api/skills/{sk['id']}")
     up = await client.post(
         "/api/skills/upload",
-        files={"file": ("skills.zip", zf_bytes, "application/zip")},
+        files={"file": ("skills.skill", zf_bytes, "application/zip")},
         data={"dir": ""},
     )
     assert up.status_code in (200, 201), up.text

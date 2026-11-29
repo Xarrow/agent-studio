@@ -254,12 +254,14 @@ async def export_skills(
         )
 
     data = buf.getvalue()
-    fname = f"skills-{stamp}.zip" if not want else f"{_zip_safe_dir(rows[0].name or 'skill', set())}-{stamp}.zip"
+    # 扩展名用 .skill：一个技能包一个文件，导入端按内容识别（zip 结构），
+    # 跟外部的 .zip 混在一起时一眼能认出来，也方便拖给别处。
+    fname = f"skills-{stamp}.skill" if not want else f"{_zip_safe_dir(rows[0].name or 'skill', set())}-{stamp}.skill"
     # HTTP 头只能 latin-1：中文文件名放 filename*（RFC 5987），filename= 给 ASCII 兜底，
     # 只写中文会让 starlette 在编码响应头时抛 UnicodeEncodeError（500）。
     from urllib.parse import quote
 
-    ascii_name = f"skills-{stamp}.zip"
+    ascii_name = f"skills-{stamp}.skill"
     return Response(
         content=data,
         media_type="application/zip",
@@ -939,7 +941,8 @@ async def upload_skill_package(
     ================  ==========================================================
     ``.md``           单个 SKILL.md —— 直接入库
     ``.json``         打包好的技能 ``{name, description, content, files}``
-    ``.zip`` / ``.skills`` / ``.tar.gz``  归档，解压后自动找所有含 SKILL.md 的目录
+    ``.skill`` / ``.zip`` / ``.skills`` / ``.tar.gz``  归档，解压后自动找所有含 SKILL.md 的目录
+                              （``.skill`` 就是 zip 结构，导入端按内容判断，不看后缀）
     ================  ==========================================================
 
     ``dir`` 指定解压到工作目录下的哪个子目录（空 = ``uploads/skills/<时间戳>-<包名>``）。
@@ -966,7 +969,9 @@ async def upload_skill_package(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
     # ---- 单个文件：.md / .json ----
-    if low.endswith((".md", ".markdown")) or (not low.endswith((".zip", ".skills", ".tar", ".gz", ".tgz")) and raw[:1] == b"-"):
+    if low.endswith((".md", ".markdown")) or (
+        not low.endswith((".zip", ".skills", ".skill", ".tar", ".gz", ".tgz")) and raw[:1] == b"-"
+    ):
         text = raw.decode("utf-8", "ignore")
         if "SKILL.md" not in text and not text.lstrip().startswith("---"):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "这不像 SKILL.md（没有 frontmatter）")
