@@ -125,8 +125,9 @@ export function SkillsPanel({ embedded = false }: { embedded?: boolean }) {
       const [rows, grouped] = await Promise.all([api.skills(), api.skillGroups()]);
       setSkills(rows);
       setGroups(grouped.groups);
-      // 默认展开所有分组：收起是我点过才收，不是一进来全藏起来
-      setOpenGroups((prev) => (prev.size ? prev : new Set(grouped.groups.map((g) => g.source_id || g.name))));
+      // 默认折叠：包一多，展开列表要滚好几屏才看到下一个仓库。
+      // 组头已经把 仓库名 / 地址 / 技能数 / 检查与同步 放在一行，收起也不丢信息。
+      // 用户点开的组会记在 openGroups 里（不随刷新丢）。
     } finally {
       setLoading(false);
       markLoaded();
@@ -499,7 +500,19 @@ export function SkillsPanel({ embedded = false }: { embedded?: boolean }) {
             return hay.includes(q.trim().toLowerCase());
           })}
           checks={checks}
-          open={openGroups}
+          /* 搜索中把命中的组自动展开：不然搜出来一个组名，点进去还得再展开一次 */
+          open={
+            q.trim()
+              ? new Set(
+                  groups
+                    .filter((g) => {
+                      const hay = `${g.name} ${g.address} ${g.skills.map((x) => x.name).join(" ")}`.toLowerCase();
+                      return hay.includes(q.trim().toLowerCase());
+                    })
+                    .map((g) => g.source_id || g.name),
+                )
+              : openGroups
+          }
           busy={groupBusy}
           onToggleOpen={(k) =>
             setOpenGroups((prev) => {
