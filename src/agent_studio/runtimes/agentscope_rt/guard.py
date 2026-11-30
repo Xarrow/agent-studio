@@ -408,6 +408,16 @@ class DangerousActionGuard(MiddlewareBase):
             return "unattended"
         return "confirm"
 
+    def _session_allows_tool(self, tool_name: str) -> bool:
+        """本会话里用户勾过「不再问这类操作」吗（工具级）。
+
+        收敛点：文件动作原来一律按次问（走 _decide_write），于是同一张卡上的
+        「本会话内不再问」对删除/写入永远无效 —— 用户反复被问，修一次好一次、
+        换个动作又弹。这里统一认这条白名单，不分是不是文件动作。
+        """
+        n = _norm(tool_name)
+        return bool(n) and n in self._session_allow
+
     async def _decide_write(
         self, act: file_policy.Action, *, agent, tool_name: str, call_id: str, next_handler, text: str = ""
     ):
@@ -416,6 +426,13 @@ class DangerousActionGuard(MiddlewareBase):
         所有分支都要留审计（用户第 6 条）：被确认、被拒绝、被跳过、被拦，
         四类都能在「运行记录 → 文件操作」里查到。
         """
+        if self._session_allows_tool(tool_name):
+            logger.info("安全闸门：本会话已允许 %s（文件动作），直接放行", tool_name)
+            return PermissionDecision(
+                behavior=PermissionBehavior.ALLOW,
+                message="用户在本会话内已允许这类操作。",
+                decision_reason="file-write-session-allow",
+            )
         ctx = current_run_ctx()
         ids = dict(
             agent_id=str(ctx.get("agent_id") or ""),
@@ -545,6 +562,13 @@ class DangerousActionGuard(MiddlewareBase):
           · 能拆分的：把被拒的**那几段**从命令里去掉再执行（见 ``on_acting``）。
         返回 ``None`` = 交回引擎（和原来一样由引擎按工作目录判）。
         """
+        if self._session_allows_tool(tool_name):
+            logger.info("安全闸门：本会话已允许 %s（多文件动作），直接放行", tool_name)
+            return PermissionDecision(
+                behavior=PermissionBehavior.ALLOW,
+                message="用户在本会话内已允许这类操作。",
+                decision_reason="file-write-session-allow",
+            )
         ctx = current_run_ctx()
         ids = dict(
             agent_id=str(ctx.get("agent_id") or ""),
