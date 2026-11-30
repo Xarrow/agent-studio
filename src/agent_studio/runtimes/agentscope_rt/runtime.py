@@ -500,6 +500,21 @@ class AgentScopeRuntime(AgentRuntime):
         skills_dir = _view
         logger.info("技能选择：%s 挂了 %d 个 → %s", _aid, len(_bound_names), _view)
 
+        # 平台级「无限制」开关（默认关）：开了就不再拦凭据目录与受保护目录。
+        # 每次编译都读一次，改完设置下一轮就生效（不用重启服务）。
+        try:
+            from ...db import SessionLocal as _UnresSession
+            from ...settings_store import get_setting as _unres_get
+            from ... import guardrails as _gr_unres
+
+            async with _UnresSession() as _us:
+                _unres = bool(await _unres_get(_us, "unrestricted_access", False))
+            _gr_unres.set_unrestricted(_unres)
+            if _unres:
+                logger.warning("权限：平台已开启「无限制」，凭据目录与受保护目录不再拦截（命令黑名单仍生效）")
+        except Exception:  # noqa: BLE001 —— 读不到就按默认（关）
+            logger.debug("读取 unrestricted_access 失败，按默认关闭处理", exc_info=True)
+
         # 会话级「这个工具别再问了」—— 编译前读一次，交给守卫与权限引擎
         session_allow: list[str] = []
         _sid = str((ctx.get("context").session_id if ctx.get("context") else "") or "")

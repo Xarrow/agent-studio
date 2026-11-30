@@ -32,6 +32,9 @@ ALLOWED: dict[str, type] = {
     # 「危险模式」：助手往会话目录之外写文件时不再弹确认（用户主动打开，
     # 默认关）。读它的是 file_policy.skip_confirm()，带 2 秒进程内缓存。
     "file_policy_danger_mode": bool,
+    # 平台级「无限制」：开了就不再拦凭据目录（~/.ssh、~/.hermes）与受保护目录。
+    # 命令黑名单（guard_deny_patterns）不受它影响，仍是最后一道。
+    "unrestricted_access": bool,
 }
 
 # 没设过时的默认值（前端拿到的就是它，不需要自己写一份默认）
@@ -44,6 +47,7 @@ DEFAULTS: dict[str, Any] = {
     "toolsearch_embedding": {},
     # 危险模式默认关：越界写要用户点头（用户第 4 条）
     "file_policy_danger_mode": False,
+    "unrestricted_access": False,
 }
 
 

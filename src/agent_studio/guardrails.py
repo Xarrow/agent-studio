@@ -826,6 +826,22 @@ def classify_read_scope(short: str, data: dict, scope: str | Sequence[str] | Non
     return None
 
 
+#: 用户显式打开的「无限制」开关（平台级，默认关）。
+#: 打开后不再拦凭据目录与受保护目录 —— 助手能读 ~/.ssh、~/.hermes 下的东西。
+#: 为什么做成开关而不是删掉规则：默认必须安全，需要时由用户自己承担。
+#: **命令黑名单（rm -rf / 这类）不受它影响**，仍然是最后一道。
+_UNRESTRICTED = False
+
+
+def set_unrestricted(value: bool) -> None:
+    global _UNRESTRICTED
+    _UNRESTRICTED = bool(value)
+
+
+def unrestricted() -> bool:
+    return _UNRESTRICTED
+
+
 def classify_sensitive_access(short: str, data: dict, workspace: str | Sequence[str] | None = None) -> Verdict | None:
     """凭据/私钥这类"碰不得"的位置，读写都拦（`RISK_DENY`，不走 ASK）。
 
@@ -834,6 +850,8 @@ def classify_sensitive_access(short: str, data: dict, workspace: str | Sequence[
     · 文件名级（``.env``、``id_rsa``…）—— **读**一律拦（读走就等于泄露）；
       **写**只拦工作目录之外的（会话里给新项目写个 ``.env`` 是正经干活，别挡）
     """
+    if _UNRESTRICTED:
+        return None
     hit_kind = hit = ""
     if short in _FILE_TOOLS:
         for key in _PATH_KEYS:
@@ -876,6 +894,8 @@ def classify_protected(
     的黑名单（.ssh/.aws/.env…），理由文案是"核心凭据"；用户对 ``~/.hermes`` 要的
     原话是「该目录受保护」，而且要能解释"不影响 Hermes 自身运行"。分开写才说得清。
     """
+    if _UNRESTRICTED:
+        return None
     root = _first_root(workspace) or None
     hit = ""
     if short in file_policy.FILE_READ_TOOLS or short in file_policy.FILE_WRITE_TOOLS:
