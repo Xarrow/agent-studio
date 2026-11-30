@@ -574,6 +574,25 @@ SENSITIVE_PREFIXES = (
     "/etc/sudoers.d",
     "/etc/ssh/ssh_host",  # 主机私钥
 )
+#: 敏感目录里**允许读**的非机密文件。
+#: 为什么要有这一条：用户想让助手看 `~/.ssh/config`（主机名、端口、跳板——不是秘密），
+#: 但 `.ssh` 是目录级硬拦，连 config 都读不了，只能退到"让用户贴出来"。
+#: 私钥（id_*、*.pem、改名的私钥）仍然拦；这些文件的**写/改**仍然拦。
+_SENSITIVE_READABLE = ("config", "known_hosts", "config.d")
+
+
+def _readable_in_sensitive(path: str) -> bool:
+    """敏感目录下这个文件能不能读（白名单 + 公钥）。"""
+    base = os.path.basename(path.rstrip("/")) or ""
+    if base in _SENSITIVE_READABLE:
+        return True
+    if base.endswith(".pub"):
+        return True
+    # ~/.ssh/config.d/xxx 这类子目录里的片段
+    parts = path.rstrip("/").split("/")
+    return any(p in _SENSITIVE_READABLE for p in parts[-3:-1])
+
+
 #: 只认文件名的敏感件：这些名字出现在哪儿都不该被助手读写
 #: （`.env.example` 这类模板不在此列，脚手架照常能写）
 SENSITIVE_NAMES = frozenset(
@@ -621,7 +640,7 @@ def _norm_abs(path: str, workspace: str | None = None) -> str:
     return os.path.realpath(raw)
 
 
-def sensitive_hit(path: str, workspace: str | None = None) -> tuple[str, str]:
+def sensitive_hit(path: str, workspace: str | None = None, *, write: bool = False) -> tuple[str, str]:
     """这个路径算不算"碰不得"。返回 ``("name"|"prefix"|"", 命中项)``。"""
     if not path:
         return "", ""
@@ -634,14 +653,30 @@ def sensitive_hit(path: str, workspace: str | None = None) -> tuple[str, str]:
         return "", ""
     for prefix in SENSITIVE_PREFIXES:
         if target == prefix or target.startswith(prefix.rstrip("/") + "/"):
+            # 读的时候放过明确不机密的几个（ssh config / known_hosts / 公钥）；
+            # 写、改、删一律照旧拦 —— 这些文件被改就是另一类风险了。
+            if not write and _readable_in_sensitive(path):
+                return "", ""
             return "prefix", prefix
     return "", ""
 
 
 def _command_sensitive(text: str) -> str:
-    """命令/代码文本里出现敏感路径（含 ~ 与 $HOME 写法）。"""
+    """命令/代码文本里出现敏感路径（含 ~ 与 $HOME 写法）。
+
+    先把「允许读的那几个」剔掉再看：``cat ~/.ssh/config`` 是正常需求，
+    而 ``cat ~/.ssh/id_rsa`` 仍然要拦 —— 差别只在文件名，所以这里按完整路径删。
+    """
     if not text:
         return ""
+    import re as _re
+
+    cleaned = text
+    for alias in ("~/.ssh", "$HOME/.ssh", "${HOME}/.ssh", "/root/.ssh"):
+        for name in _SENSITIVE_READABLE:
+            cleaned = cleaned.replace(f"{alias}/{name}", " ")
+    cleaned = _re.sub(r"\S+\.pub\b", " ", cleaned)
+    text = cleaned
     for prefix in SENSITIVE_PREFIXES:
         if prefix in text:
             return prefix
@@ -804,7 +839,7 @@ def classify_sensitive_access(short: str, data: dict, workspace: str | Sequence[
         for key in _PATH_KEYS:
             val = data.get(key)
             if isinstance(val, str) and val.strip():
-                hit_kind, hit = sensitive_hit(val, workspace)
+                hit_kind, hit = sensitive_hit(val, workspace, write=short in _WRITE_TOOLS)
                 if hit:
                     break
     else:
