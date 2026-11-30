@@ -474,7 +474,7 @@ export function HitlPrompt({
                 onChange={(e) => setRemember(e.target.checked)}
                 disabled={busy}
               />
-              本会话内不再问这类操作（勾了以后同类命令直接执行）
+              本会话内不再问这类操作（勾了以后同类命令 / 同一目录下的文件动作直接执行）
             </label>
             <div className="ml-auto flex items-center gap-2">
               <button

@@ -242,7 +242,10 @@ class DangerousActionGuard(MiddlewareBase):
         self._read_roots = tuple(r for r in read_roots if r)
         #: 用户在这个会话里点过「不再问这个工具」的（AgentScope 工具名）。
         #: 只降级 ASK —— ``rm -rf /`` 这类 DENY 永不放行（点过也不放）。
-        self._session_allow = {t for t in session_allow if t}
+        # 归一后存：库里可能是 "Bash"（大写）甚至 "tool_call"（早期兜底取错字段），
+        # 而引擎传下来的是 "bash"。不归一就永远匹配不上 —— 用户勾了「本会话内不再问」
+        # 下次还弹，正是这个原因。
+        self._session_allow = {_norm(t) for t in session_allow if t and _norm(t) != "tool_call"}
 
     # ------------------------------------------------------------------ #
     def _allowed_by_user(self, text: str) -> bool:
@@ -897,7 +900,7 @@ class DangerousActionGuard(MiddlewareBase):
         if (
             verdict.risk == guardrails.RISK_ASK
             and verdict.rule != guardrails.FILE_WRITE_RULE
-            and name in self._session_allow
+            and _norm(name) in self._session_allow
         ):
             # 「本会话内不再问这类操作」生效点。必须**直接 ALLOW 短路**，
             # 不能 next_handler() 交给引擎：引擎里的 Bash 内建检查对

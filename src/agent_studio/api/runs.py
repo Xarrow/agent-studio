@@ -841,7 +841,10 @@ async def resume_run(
         # 「本会话内允许该目录」：目录由**服务端**从待确认内容里取（客户端传的
         # 目录不认，免得被改成一个更宽的路径）。存成 dir:<realpath>，编译期读进
         # session_allow，守卫按「目标是否在这个目录下」判。
-        if payload.confirm and payload.allow_dir and run.session_id:
+        #
+        # 勾了「本会话内不再问这类操作」也算：文件动作本来就是按目录判范围的，
+        # 用户勾了以后还按次问，就等于那个勾选框失效（他反馈的就是这个）。
+        if payload.confirm and (payload.allow_dir or payload.remember) and run.session_id:
             _dir = str(_file_act.get("dir") or os.path.dirname(str(_file_act.get("path") or "")))
             if _dir:
                 from ..models import SessionAllow
@@ -862,8 +865,12 @@ async def resume_run(
     # 「本会话内不再问这个工具」：先把允许记下来，再续跑 ——
     # 顺序反了的话，续跑立刻又弹一次（用户会以为按钮没生效）。
     if payload.confirm and payload.remember and run.session_id:
-        tool_name = _tool_name
-        if tool_name:
+        from ..runtimes.agentscope_rt.guard import _norm as _norm_tool
+
+        # 归一后再落库：引擎传下来的是 bash，历史数据里出现过 Bash / functions.bash，
+        # 各存各的下次匹配不上（用户勾了「不再问」还会被反复问）。
+        tool_name = _norm_tool(_tool_name)
+        if tool_name and tool_name != "tool_call":
             from ..models import SessionAllow
 
             exists = (
