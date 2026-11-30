@@ -42,6 +42,8 @@ export { broadcastDangerMode };
 
 export function FilePolicySettings() {
   const [danger, setDanger] = useState<boolean | null>(null);
+  /** 平台级「无限制」：不再拦凭据目录（~/.ssh、~/.hermes） */
+  const [unrestricted, setUnrestricted] = useState<boolean | null>(null);
   /** 二次确认展开：第一下只是表达意愿，这里才是真开 */
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,6 +59,12 @@ export function FilePolicySettings() {
       setRows(r.items || []);
       setTotal(r.total || 0);
       setDanger(Boolean(r.danger_mode));
+      try {
+        const u = await api.appSetting("unrestricted_access");
+        setUnrestricted(Boolean((u as { value?: unknown }).value));
+      } catch {
+        setUnrestricted(false);
+      }
       setProtectedDirs(r.protected || []);
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -149,6 +157,43 @@ export function FilePolicySettings() {
             />
           </div>
         </div>
+        <div className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span className="text-[length:var(--fs-base)] font-medium">无限制：不再拦凭据目录</span>
+          <span
+            className="rounded-full px-1.5 py-[1px] text-[length:var(--fs-xs)]"
+            style={
+              unrestricted
+                ? { background: "var(--color-err)", color: "var(--color-accent-contrast)" }
+                : { background: "var(--color-surface)", color: "var(--color-muted)" }
+            }
+          >
+            {unrestricted === null ? "读取中…" : unrestricted ? "已开启" : "已关闭（默认）"}
+          </span>
+          <div className="ml-auto">
+            <Switch
+              checked={Boolean(unrestricted)}
+              disabled={busy || unrestricted === null}
+              onChange={async (next) => {
+                setBusy(true);
+                try {
+                  await api.setAppSetting("unrestricted_access", next);
+                  setUnrestricted(next);
+                } catch (e) {
+                  setErr(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setBusy(false);
+                }
+              }}
+              ariaLabel="无限制：不再拦凭据目录"
+            />
+          </div>
+        </div>
+        <p className="mt-1 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: "var(--color-muted)" }}>
+          开启后助手能读 <span className="mono">~/.ssh</span>、<span className="mono">~/.hermes</span> 这些位置
+          （默认是按"核心凭据"整目录拦下的）。「关机 / 格式化 / 删库」这类命令黑名单不受影响。
+          另有一层 systemd 沙箱在管"看得见哪些目录"，那层要改 <span className="mono">sandbox.conf</span>。
+        </p>
+
         <p className="mt-1 text-[length:var(--fs-sm)] leading-relaxed" style={{ color: "var(--color-muted)" }}>
           开启后，助手往会话目录之外写文件<b>不再弹确认卡、直接执行</b>。
           禁区（~/.hermes）和「删库 / 格式化 / 关机」这类硬拦截不受影响，仍然会拒。
