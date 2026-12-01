@@ -474,6 +474,18 @@ export const api = {
 
   // Provider 与 LLM 配置
   providers: () => request<Provider[]>("/api/providers"),
+  /** 当前构建：版本号 / commit / 是否带未提交改动 / 启动时间 */
+  version: () =>
+    request<{
+      build: number;
+      version: string;
+      commit: string;
+      commit_source: string;
+      commit_dirty: boolean;
+      web_dist: string;
+      web_files: number;
+      started_at: number;
+    }>("/api/version"),
   credentials: (provider?: string) =>
     request<Credential[]>(
       `/api/credentials${provider ? `?provider=${provider}` : ""}`,

@@ -14,7 +14,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PageHead, Section } from "@/components/ui/kit";
+import { KV, PageHead, Section } from "@/components/ui/kit";
 import { BrowserDriversCard } from "@/components/BrowserDriversCard";
 import { api } from "@/lib/api";
 import type { DbDriver, DbDriverInfo, DbStatus, DbTestResult , UploadConfigRead } from "@/lib/types";
@@ -55,12 +55,27 @@ export default function EnvironmentPage() {
 
   /** 服务是否正常：侧栏那个绿/红点的含义，写在这里（用户看不懂点） */
   const [health, setHealth] = useState<{ ok: boolean } | null>(null);
+  /** 当前构建（版本 / commit / 是否 dirty）—— 环境页最该先答"我这台跑的是哪一版" */
+  const [ver, setVer] = useState<{
+    version: string;
+    commit: string;
+    commit_dirty: boolean;
+    build: number;
+    started_at: number;
+    web_files: number;
+    web_dist: string;
+  } | null>(null);
   useEffect(() => {
     let alive = true;
     void api
       .health()
       .then((h) => alive && setHealth({ ok: String(h?.status ?? "") === "ok" }))
       .catch(() => alive && setHealth({ ok: false }));
+    // 跑的是哪一版：装了两个实例、或刚部署完分不清时，这一行是唯一答案
+    void api
+      .version()
+      .then((v) => alive && setVer(v))
+      .catch(() => null);
     return () => {
       alive = false;
     };
@@ -275,6 +290,12 @@ export default function EnvironmentPage() {
         desc={
           <>
             数据存哪：默认 SQLite，多人共用可换 MySQL / PostgreSQL
+            {ver ? (
+              <span className="mono" style={{ color: ver.commit_dirty ? "var(--color-warn)" : "var(--color-text-3)" }}>
+                {" · v"}{ver.version}{" · "}{ver.commit.slice(0, 7)}
+                {ver.commit_dirty ? "（有未提交改动）" : ""}
+              </span>
+            ) : null}
             {health === null ? null : health.ok ? (
               <span style={{ color: "var(--color-text-3)" }}> · 服务正常</span>
             ) : (
@@ -299,6 +320,31 @@ export default function EnvironmentPage() {
         defaultOpen={false}
       >
         <RuntimeCard />
+      </Section>
+
+      {/* ── 版本与构建：这条实例到底是哪一版、什么时候起的 ─────── */}
+      <Section
+        title="版本"
+        desc={ver ? `v${ver.version} · ${ver.commit.slice(0, 7)}${ver.commit_dirty ? "（有未提交改动）" : ""}` : "读取中…"}
+        defaultOpen={false}
+      >
+        <div className="grid gap-x-4 gap-y-1.5 text-[length:var(--fs-base)] sm:grid-cols-2">
+          <KV k="版本号">{ver ? `v${ver.version}` : "—"}</KV>
+          <KV k="代码提交">
+            <span className="mono">{ver ? ver.commit.slice(0, 12) : "—"}</span>
+          </KV>
+          <KV k="构建时间">{ver ? new Date(ver.build * 1000).toLocaleString() : "—"}</KV>
+          <KV k="服务启动">{ver ? new Date(ver.started_at * 1000).toLocaleString() : "—"}</KV>
+          <KV k="前端产物">{ver ? `${ver.web_files} 个文件` : "—"}</KV>
+          <KV k="产物目录">
+            <span className="mono break-all">{ver?.web_dist || "—"}</span>
+          </KV>
+        </div>
+        {ver?.commit_dirty ? (
+          <p className="mt-2 text-[length:var(--fs-sm)]" style={{ color: "var(--color-warn)" }}>
+            这台的代码有未提交改动：跑的不是干净版本，排查问题时先记下这一点。
+          </p>
+        ) : null}
       </Section>
 
       {/* ── 浏览器驱动：助手用哪个内核上网 ─────────────────── */}
